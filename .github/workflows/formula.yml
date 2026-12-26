@@ -1,0 +1,95 @@
+name: Formula
+
+# Tests the formula on every change, and every few hours brings it to the
+# latest release on PyPI. A new version is published only after it was
+# installed and tested on macOS and Linux.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formula-${{ github.ref }}
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.update.outputs.version }}
+      test: ${{ steps.update.outputs.test }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: update
+        run: |
+          echo "version=$(./update.sh)" >> "$GITHUB_OUTPUT"
+          # A scheduled run has nothing to do while the formula is current.
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && git diff --quiet; then
+            echo "test=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "test=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: formula
+          path: Formula/syslog2cef.rb
+
+  test:
+    needs: look
+    if: needs.look.outputs.test == 'true'
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Set up Homebrew
+        run: |
+          [ -d /home/linuxbrew/.linuxbrew/bin ] && echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+          true
+      - uses: actions/download-artifact@v8
+        with:
+          name: formula
+      - name: Install and test
+        env:
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: |
+          brew tap-new --no-git allamiro/tap
+          cp syslog2cef.rb "$(brew --repository allamiro/tap)/Formula/"
+          brew style allamiro/tap
+          brew install allamiro/tap/syslog2cef
+          brew test allamiro/tap/syslog2cef
+          brew audit --strict --online allamiro/tap/syslog2cef
+      - name: Install by the short name
+        # As in the README: Homebrew asks to trust a tap that is not its own.
+        run: |
+          brew uninstall syslog2cef
+          brew trust --tap allamiro/tap
+          brew install syslog2cef
+          echo '<38>Dec 24 10:11:14 web1 sshd[1]: Failed password for root from 203.0.113.9 port 5 ssh2' |
+            syslogcef | grep '^CEF:0|Linux|'
+
+  publish:
+    needs: [look, test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: formula
+          path: Formula
+      - env:
+          VERSION: ${{ needs.look.outputs.version }}
+        run: |
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "syslog2cef $VERSION"
+          git push
