@@ -3,8 +3,8 @@ class Syslog2cef < Formula
 
   desc "Convert syslog to ArcSight Common Event Format (CEF)"
   homepage "https://github.com/allamiro/syslog2cef"
-  url "https://files.pythonhosted.org/packages/92/d5/f7455bf348a8d4c5351cd6279cfe6203f9290370282dd47c9c6b63d873f5/syslog2cef-0.11.0.tar.gz"
-  sha256 "2e105d9b56c8648b4e804906bf181ec736ce0cd6d2e7997d89f36c637afd4b8a"
+  url "https://files.pythonhosted.org/packages/12/54/45b90cc6a0acef4881f9f43299ce2dfdc25559f1fc10dae3f37527236168/syslog2cef-0.12.0.tar.gz"
+  sha256 "5e2e8fcebe43a588c2b5ba15034f6d981a9526137ad8129733be206332851934"
   license "MIT"
 
   depends_on "python@3.14"
